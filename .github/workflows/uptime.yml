@@ -1,0 +1,100 @@
+name: Uptime-Check
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+    inputs:
+      testmail:
+        description: "Testmail senden"
+        type: boolean
+        default: false
+
+permissions:
+  issues: write
+  actions: write
+
+concurrency:
+  group: uptime
+  cancel-in-progress: false
+
+env:
+  ALERT_TO: info@unfiltr.pro
+  SMTP_USER: info@unfiltr.pro
+  SMTP_URL: smtps://smtp.hostinger.com:465
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Endpunkte prüfen
+        id: check
+        run: |
+          down=""
+          while IFS='|' read -r name url; do
+            [ -z "$name" ] && continue
+            ok=0
+            # 3 Versuche im Abstand von 20 s, damit kurze Aussetzer keinen Alarm auslösen
+            for i in 1 2 3; do
+              code=$(curl -s -o /dev/null -w '%{http_code}' -m 15 "$url" || echo 000)
+              if [ "$code" = "200" ]; then ok=1; break; fi
+              sleep 20
+            done
+            echo "$name: $code"
+            if [ $ok = 0 ]; then down="$down$name ($url, HTTP $code)\n"; fi
+          done < endpoints.txt
+          printf "%b" "$down" > down.txt
+          echo "down_count=$(grep -c . down.txt || true)" >> "$GITHUB_OUTPUT"
+
+      - name: Status abgleichen und Mail senden
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          TESTMAIL: ${{ inputs.testmail }}
+        run: |
+          send_mail() {
+            subject="$1"; body="$2"
+            if [ -z "$SMTP_PASSWORD" ]; then echo "::warning::SMTP_PASSWORD fehlt, keine Mail gesendet"; return 0; fi
+            {
+              echo "From: UNFILTERED. Uptime <$SMTP_USER>"
+              echo "To: $ALERT_TO"
+              echo "Subject: =?UTF-8?B?$(printf '%s' "$subject" | base64 -w0)?="
+              echo "Date: $(date -R)"
+              echo "MIME-Version: 1.0"
+              echo "Content-Type: text/plain; charset=UTF-8"
+              echo
+              printf '%b\n' "$body"
+              echo
+              echo "Lauf: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            } > mail.txt
+            curl -sS --ssl-reqd "$SMTP_URL" --mail-from "$SMTP_USER" --mail-rcpt "$ALERT_TO" \
+              --user "$SMTP_USER:$SMTP_PASSWORD" -T mail.txt
+          }
+
+          if [ "$TESTMAIL" = "true" ]; then
+            send_mail "Test: Uptime-Alarm unfiltr.pro" "Das ist eine Testmail. Die Alarm-Mails kommen an.\n\nAktuell nicht erreichbar:\n$(cat down.txt)"
+          fi
+
+          open=$(gh issue list --label ausfall --state open --json number --jq '.[0].number // empty')
+          down="$(cat down.txt)"
+
+          if [ -n "$down" ] && [ -z "$open" ]; then
+            gh label create ausfall --color FF343F --force >/dev/null
+            gh issue create --label ausfall --title "Ausfall $(date -u '+%Y-%m-%d %H:%M') UTC" --body "$(printf 'Nicht erreichbar:\n%s' "$down")"
+            send_mail "AUSFALL: unfiltr.pro nicht erreichbar" "Nicht erreichbar:\n$down"
+          elif [ -n "$down" ] && [ -n "$open" ]; then
+            gh issue comment "$open" --body "Weiterhin nicht erreichbar ($(date -u '+%H:%M') UTC):"$'\n'"$down" >/dev/null
+          elif [ -z "$down" ] && [ -n "$open" ]; then
+            gh issue close "$open" --comment "Wieder erreichbar ($(date -u '+%Y-%m-%d %H:%M') UTC)."
+            send_mail "Wieder OK: unfiltr.pro erreichbar" "Alle Endpunkte antworten wieder mit HTTP 200."
+          fi
+
+      - name: Zeitplan aktiv halten
+        # GitHub deaktiviert geplante Workflows nach 60 Tagen ohne Repo-Aktivität
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/uptime.yml/enable" || true
