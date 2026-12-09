@@ -67,35 +67,31 @@ def main():
     text += "\n".join(f"{k}: {v}" for k, v in details) + "\n\n"
     text += f"Prüfprotokoll: {lauf}\nAusfall-Verlauf: {verlauf}\n"
 
-    # HTML-Fassung
+    # HTML-Fassung – Signature Edition V3
+    esc = html.escape
+    accent = {"ausfall":"#FF343F", "ok":"#477454", "test":"#999999"}[schluessel]
+    accent_text = {"ausfall":"#B5222C", "ok":"#477454", "test":"#666666"}[schluessel]
+    pulse = {"ausfall":"offline", "ok":"online", "test":"neutral"}[schluessel]
+    label = {"ausfall":"ACTIVE INCIDENT", "ok":"ALL SYSTEMS OPERATIONAL", "test":"SYSTEM TEST"}[schluessel]
+    titel = {"ausfall":"Dienstunterbrechung erkannt.", "ok":"Alle Systeme wieder online.", "test":"Benachrichtigungen funktionieren."}[schluessel]
+    n, total = len(gestoert), len(dienste)
+    ml, mv, mh = ("BETROFFENE DIENSTE", f"{n:02}", "Handlungsbedarf") if schluessel == "ausfall" else (("AUSFALLDAUER", dauer(seit, jetzt), "Störung behoben") if schluessel == "ok" and seit else ("PRÜFINTERVALL", "05 MIN", "Automatische Prüfung"))
     zeilen = ""
     for d in dienste:
-        farbe = "#090909" if d["ok"] else "#FF343F"
-        punkt = "#090909" if d["ok"] else "#FF343F"
-        zeilen += (
-            '<tr><td style="padding:13px 0;border-bottom:1px solid #D9D4CC;font-family:Arial,Helvetica,sans-serif;">'
-            f'<div style="font-size:14px;font-weight:bold;color:#090909;">{html.escape(d["name"])}</div>'
-            f'<div style="font-size:12px;color:#777777;">{html.escape(d["url"].removeprefix("https://"))}</div></td>'
-            '<td align="right" style="padding:13px 0;border-bottom:1px solid #D9D4CC;font-family:Arial,Helvetica,sans-serif;'
-            f'font-size:13px;font-weight:bold;color:{farbe};white-space:nowrap;">'
-            f'<span style="color:{punkt};">&#9679;</span>&nbsp;{html.escape(statustext(d))}</td></tr>')
-    det = "".join(
-        f'<tr><td style="padding:{"14px" if i == 0 else "4px"} 18px {"14px" if i == len(details) - 1 else "4px"} 18px;'
-        'font-family:Arial,Helvetica,sans-serif;font-size:12px;color:#777777;width:120px;">' + html.escape(k) + '</td>'
-        f'<td style="padding:{"14px" if i == 0 else "4px"} 18px {"14px" if i == len(details) - 1 else "4px"} 0;'
-        'font-family:Arial,Helvetica,sans-serif;font-size:13px;color:#090909;">' + html.escape(v) + '</td></tr>'
-        for i, (k, v) in enumerate(details))
-
+        c, dot, status = ("#477454", "online", "Operational") if d["ok"] else ("#B5222C", "offline", "Offline")
+        name = d["name"].lower()
+        icon = "server" if "api" in name else "activity" if "monitor" in name else "globe"
+        zeilen += f'''<tr><td style="padding:13px 0;border-bottom:1px solid #D9D4CC"><table role="presentation" cellspacing="0" cellpadding="0"><tr><td style="padding-right:10px"><img src="cid:{icon}" width="36" height="36" alt=""></td><td style="font-size:14px;font-weight:bold;overflow-wrap:anywhere">{esc(d['name'])}<br><span style="font-size:11px;font-weight:normal;color:#666">{esc(d['url'].removeprefix('https://'))}</span></td></tr></table></td><td align="right" style="padding:13px 0;border-bottom:1px solid #D9D4CC;font-size:12px;color:{c};font-weight:bold"><img src="cid:{dot}" width="18" height="18" alt="" style="vertical-align:middle"> {status}<br><span style="font-weight:normal;color:#666">{esc('HTTP '+d['code'] if d['code'] else 'Kein HTTP-Code')}</span></td></tr>'''
+    event = {"ausfall":"Service disruption", "ok":"Service recovery", "test":"Notification test"}[schluessel]
+    det = "".join(f'<tr><td style="padding:10px 14px;border-bottom:1px solid #D9D4CC;font-size:12px;color:#666">{esc(k)}</td><td align="right" style="padding:10px 14px;border-bottom:1px solid #D9D4CC;font-size:12px">{esc(v)}</td></tr>' for k,v in [("Ereignis",event),*details,("Quelle","Automated Monitoring")])
+    bar = '<table role="presentation" width="100%" cellspacing="2" cellpadding="0"><tr>' + ''.join(f'<td style="height:4px;background:{"#477454" if i < total-n else "#FF343F"};font-size:0">&nbsp;</td>' for i in range(total)) + '</tr></table>' if total else ''
+    actions = ''
+    if lauf: actions += f'<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-top:24px;background:#090909"><tr><td><a href="{esc(lauf,quote=True)}" style="display:block;padding:16px;color:#F5F2EE;text-decoration:none;font-size:14px;font-weight:bold">Prüfprotokoll öffnen &#8599;</a></td></tr></table>'
+    if verlauf: actions += f'<p style="text-align:center;font-size:12px"><a style="color:#090909" href="{esc(verlauf,quote=True)}">Ausfall-Verlauf ansehen</a></p>'
     vorlage = (Path(__file__).parent / "mail-template.html").read_text()
-    ersetzen = {
-        "{{TITEL}}": html.escape(art["titel"]), "{{STATUS}}": art["status"],
-        "{{BAND}}": art["band"], "{{BAND_TEXT}}": art["band_text"], "{{BAND_KLEIN}}": art["band_klein"],
-        "{{TEXT}}": html.escape(art["text"]), "{{ZEILEN}}": zeilen, "{{DETAILS}}": det,
-        "{{LAUF}}": html.escape(lauf, quote=True), "{{VERLAUF}}": html.escape(verlauf, quote=True),
-        "{{VORSCHAU}}": html.escape(art["text"]),
-    }
-    for k, v in ersetzen.items():
-        vorlage = vorlage.replace(k, v)
+    values = dict(TITEL=esc(titel), STATUS=label, ACCENT=accent, ACCENT_TEXT=accent_text, PULSE=pulse, DATUM=jetzt.astimezone(BERLIN).strftime("%d.%m.%Y"), TEXT=esc(art["text"]), VORSCHAU=esc(art["text"]), ANZAHL_OK=f"{total-n:02}", ANZAHL=f"{total:02}", BALKEN=bar, METRIK_LABEL=ml, METRIK=esc(mv), METRIK_HINT=mh, ZEILEN=zeilen, DETAILS=det, AKTIONEN=actions, JAHR=str(jetzt.astimezone(BERLIN).year))
+    import re
+    vorlage = re.sub(r"\{\{([A-Z_]+)\}\}", lambda match: values[match.group(1)], vorlage)
 
     m = EmailMessage()
     absender = os.environ["SMTP_USER"]
@@ -106,6 +102,10 @@ def main():
     m["Message-ID"] = make_msgid(domain=absender.split("@")[-1])
     m.set_content(text)
     m.add_alternative(vorlage, subtype="html")
+    part = m.get_payload()[-1]
+    for asset in ("online.gif", "offline.gif", "neutral.gif", "globe.png", "server.png", "activity.png"):
+        path = Path(__file__).parent / "assets" / asset
+        part.add_related(path.read_bytes(), maintype="image", subtype="gif" if asset.endswith("gif") else "png", cid=f"<{path.stem}>", disposition="inline")
     sys.stdout.write(m.as_string())
 
 if __name__ == "__main__":
