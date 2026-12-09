@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light only">
+<meta name="supported-color-schemes" content="light only">
+<title>{{TITEL}}</title>
+</head>
+<body style="margin:0;padding:0;background:#E9E5DF;">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;">{{VORSCHAU}}</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#E9E5DF;">
+<tr><td align="center" style="padding:32px 12px;">
+<table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;background:#F5F2EE;">
+
+<!-- Kopf -->
+<tr><td style="background:#090909;padding:22px 32px;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
+    <td style="font-family:'Archivo Black','Arial Black',Arial,sans-serif;font-size:20px;letter-spacing:0.5px;color:#F5F2EE;">UNFILTERED<span style="color:#FF343F;">.</span></td>
+    <td align="right" style="font-family:Arial,Helvetica,sans-serif;font-size:11px;letter-spacing:2px;text-transform:uppercase;color:#777777;">Systemstatus</td>
+  </tr></table>
+</td></tr>
+
+<!-- Statusband -->
+<tr><td style="background:{{BAND}};padding:26px 32px;">
+  <div style="font-family:Arial,Helvetica,sans-serif;font-size:11px;font-weight:bold;letter-spacing:2px;text-transform:uppercase;color:{{BAND_KLEIN}};">{{STATUS}}</div>
+  <div style="margin-top:8px;font-family:'Archivo Black','Arial Black',Arial,sans-serif;font-size:24px;line-height:1.25;color:{{BAND_TEXT}};">{{TITEL}}</div>
+</td></tr>
+
+<!-- Inhalt -->
+<tr><td style="padding:28px 32px 8px 32px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.6;color:#090909;">{{TEXT}}</td></tr>
+
+<tr><td style="padding:12px 32px 0 32px;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;">
+    <tr>
+      <td style="padding:0 0 8px 0;border-bottom:2px solid #090909;font-family:Arial,Helvetica,sans-serif;font-size:11px;font-weight:bold;letter-spacing:1.5px;text-transform:uppercase;color:#090909;">Dienst</td>
+      <td align="right" style="padding:0 0 8px 0;border-bottom:2px solid #090909;font-family:Arial,Helvetica,sans-serif;font-size:11px;font-weight:bold;letter-spacing:1.5px;text-transform:uppercase;color:#090909;">Status</td>
+    </tr>
+    {{ZEILEN}}
+  </table>
+</td></tr>
+
+<tr><td style="padding:24px 32px 0 32px;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#ECE8E2;">
+    {{DETAILS}}
+  </table>
+</td></tr>
+
+<tr><td style="padding:28px 32px 32px 32px;">
+  <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
+    <td style="background:#090909;"><a href="{{LAUF}}" style="display:inline-block;padding:13px 22px;font-family:Arial,Helvetica,sans-serif;font-size:13px;font-weight:bold;letter-spacing:0.5px;color:#F5F2EE;text-decoration:none;">Prüfprotokoll öffnen</a></td>
+    <td style="padding-left:18px;font-family:Arial,Helvetica,sans-serif;font-size:13px;"><a href="{{VERLAUF}}" style="color:#090909;text-decoration:underline;">Ausfall-Verlauf</a></td>
+  </tr></table>
+</td></tr>
+
+<!-- Fuß -->
+<tr><td style="border-top:1px solid #D9D4CC;padding:18px 32px 22px 32px;font-family:Arial,Helvetica,sans-serif;font-size:11px;line-height:1.6;color:#777777;">
+  Automatische Meldung der Überwachung von unfiltr.pro. Geprüft wird alle 5 Minuten, ein Ausfall wird erst nach drei erfolglosen Versuchen gemeldet.
+</td></tr>
+
+</table>
+</td></tr>
+</table>
+</body>
+</html>
