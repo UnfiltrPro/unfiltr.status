@@ -4,7 +4,7 @@
 Aufruf: mail.py <art> <status-datei>
   art: ausfall | ok | test
   status-datei: je Zeile "Name|URL|HTTP-Code|1 oder 0" (1 = erreichbar)
-Umgebung: SMTP_USER, ALERT_TO, LAUF_URL, VERLAUF_URL, SEIT (ISO-Zeit des Ausfallbeginns, optional)
+Umgebung: SMTP_USER, ALERT_TO, LAUF_URL, VERLAUF_URL, BILDER_URL, SEIT (ISO-Zeit des Ausfallbeginns, optional)
 """
 import html, os, sys
 from datetime import datetime, timezone
@@ -14,6 +14,8 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 BERLIN = ZoneInfo("Europe/Berlin")
+# Basis-URL der Symbole; der Workflow setzt sie auf den Commit des Laufs
+BILDER = os.environ.get("BILDER_URL", "https://raw.githubusercontent.com/UnfiltrPro/unfiltr.status/main/assets").rstrip("/")
 ARTEN = {
     "ausfall": dict(band="#FF343F", band_text="#090909", band_klein="#090909", status="Störung",
                     titel="unfiltr.pro ist teilweise nicht erreichbar",
@@ -92,6 +94,8 @@ def main():
     values = dict(TITEL=esc(titel), STATUS=label, ACCENT=accent, ACCENT_TEXT=accent_text, PULSE=pulse, DATUM=jetzt.astimezone(BERLIN).strftime("%d.%m.%Y"), TEXT=esc(art["text"]), VORSCHAU=esc(art["text"]), ANZAHL_OK=f"{total-n:02}", ANZAHL=f"{total:02}", BALKEN=bar, METRIK_LABEL=ml, METRIK=esc(mv), METRIK_HINT=mh, ZEILEN=zeilen, DETAILS=det, AKTIONEN=actions, JAHR=str(jetzt.astimezone(BERLIN).year))
     import re
     vorlage = re.sub(r"\{\{([A-Z_]+)\}\}", lambda match: values[match.group(1)], vorlage)
+    # Symbole per URL aus dem öffentlichen Repo laden (keine Anhänge)
+    vorlage = re.sub(r'src="cid:([a-z]+)"', lambda mt: f'src="{BILDER}/{mt.group(1)}.{"gif" if mt.group(1) in ("online", "offline", "neutral") else "png"}"', vorlage)
 
     m = EmailMessage()
     absender = os.environ["SMTP_USER"]
@@ -102,10 +106,6 @@ def main():
     m["Message-ID"] = make_msgid(domain=absender.split("@")[-1])
     m.set_content(text)
     m.add_alternative(vorlage, subtype="html")
-    part = m.get_payload()[-1]
-    for asset in ("online.gif", "offline.gif", "neutral.gif", "globe.png", "server.png", "activity.png"):
-        path = Path(__file__).parent / "assets" / asset
-        part.add_related(path.read_bytes(), maintype="image", subtype="gif" if asset.endswith("gif") else "png", cid=f"<{path.stem}>", disposition="inline")
     sys.stdout.write(m.as_string())
 
 if __name__ == "__main__":
