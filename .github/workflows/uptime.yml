@@ -34,6 +34,7 @@ jobs:
         id: check
         run: |
           down=""
+          : > status.txt
           while IFS='|' read -r name url; do
             [ -z "$name" ] && continue
             ok=0
@@ -44,6 +45,7 @@ jobs:
               sleep 20
             done
             echo "$name: $code"
+            echo "$name|$url|$code|$ok" >> status.txt
             if [ $ok = 0 ]; then down="$down$name ($url, HTTP $code)\n"; fi
           done < endpoints.txt
           printf "%b" "$down" > down.txt
@@ -57,16 +59,16 @@ jobs:
         run: |
           # Mail im UNFILTERED.-Look (Text + HTML), gebaut von mail.py mit mail-template.html
           send_mail() {
-            art="$1"; zeilen="$2"
             if [ -z "$SMTP_PASSWORD" ]; then echo "::warning::SMTP_PASSWORD fehlt, keine Mail gesendet"; return 0; fi
             LAUF_URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
-              python3 mail.py "$art" "$zeilen" > mail.txt
+            VERLAUF_URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/issues?q=label%3Aausfall" \
+              python3 mail.py "$1" status.txt > mail.txt
             curl -sS --ssl-reqd "$SMTP_URL" --mail-from "$SMTP_USER" --mail-rcpt "$ALERT_TO" \
               --user "$SMTP_USER:$SMTP_PASSWORD" -T mail.txt
           }
 
           if [ "$TESTMAIL" = "true" ]; then
-            send_mail test down.txt
+            send_mail test
           fi
 
           open=$(gh issue list --label ausfall --state open --json number --jq '.[0].number // empty')
@@ -75,12 +77,13 @@ jobs:
           if [ -n "$down" ] && [ -z "$open" ]; then
             gh label create ausfall --color FF343F --force >/dev/null
             gh issue create --label ausfall --title "Ausfall $(date -u '+%Y-%m-%d %H:%M') UTC" --body "$(printf 'Nicht erreichbar:\n%s' "$down")"
-            send_mail ausfall down.txt
+            send_mail ausfall
           elif [ -n "$down" ] && [ -n "$open" ]; then
             gh issue comment "$open" --body "Weiterhin nicht erreichbar ($(date -u '+%H:%M') UTC):"$'\n'"$down" >/dev/null
           elif [ -z "$down" ] && [ -n "$open" ]; then
             gh issue close "$open" --comment "Wieder erreichbar ($(date -u '+%Y-%m-%d %H:%M') UTC)."
-            : > leer.txt; send_mail ok leer.txt
+            export SEIT="$(gh issue view "$open" --json createdAt --jq .createdAt)"
+            send_mail ok
           fi
 
       - name: Zeitplan aktiv halten
