@@ -55,27 +55,18 @@ jobs:
           SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
           TESTMAIL: ${{ inputs.testmail }}
         run: |
+          # Mail im UNFILTERED.-Look (Text + HTML), gebaut von mail.py mit mail-template.html
           send_mail() {
-            subject="$1"; body="$2"
+            art="$1"; zeilen="$2"
             if [ -z "$SMTP_PASSWORD" ]; then echo "::warning::SMTP_PASSWORD fehlt, keine Mail gesendet"; return 0; fi
-            {
-              echo "From: UNFILTERED. Uptime <$SMTP_USER>"
-              echo "To: $ALERT_TO"
-              echo "Subject: =?UTF-8?B?$(printf '%s' "$subject" | base64 -w0)?="
-              echo "Date: $(date -R)"
-              echo "MIME-Version: 1.0"
-              echo "Content-Type: text/plain; charset=UTF-8"
-              echo
-              printf '%b\n' "$body"
-              echo
-              echo "Lauf: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-            } > mail.txt
+            LAUF_URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+              python3 mail.py "$art" "$zeilen" > mail.txt
             curl -sS --ssl-reqd "$SMTP_URL" --mail-from "$SMTP_USER" --mail-rcpt "$ALERT_TO" \
               --user "$SMTP_USER:$SMTP_PASSWORD" -T mail.txt
           }
 
           if [ "$TESTMAIL" = "true" ]; then
-            send_mail "Test: Uptime-Alarm unfiltr.pro" "Das ist eine Testmail. Die Alarm-Mails kommen an.\n\nAktuell nicht erreichbar:\n$(cat down.txt)"
+            send_mail test down.txt
           fi
 
           open=$(gh issue list --label ausfall --state open --json number --jq '.[0].number // empty')
@@ -84,12 +75,12 @@ jobs:
           if [ -n "$down" ] && [ -z "$open" ]; then
             gh label create ausfall --color FF343F --force >/dev/null
             gh issue create --label ausfall --title "Ausfall $(date -u '+%Y-%m-%d %H:%M') UTC" --body "$(printf 'Nicht erreichbar:\n%s' "$down")"
-            send_mail "AUSFALL: unfiltr.pro nicht erreichbar" "Nicht erreichbar:\n$down"
+            send_mail ausfall down.txt
           elif [ -n "$down" ] && [ -n "$open" ]; then
             gh issue comment "$open" --body "Weiterhin nicht erreichbar ($(date -u '+%H:%M') UTC):"$'\n'"$down" >/dev/null
           elif [ -z "$down" ] && [ -n "$open" ]; then
             gh issue close "$open" --comment "Wieder erreichbar ($(date -u '+%Y-%m-%d %H:%M') UTC)."
-            send_mail "Wieder OK: unfiltr.pro erreichbar" "Alle Endpunkte antworten wieder mit HTTP 200."
+            : > leer.txt; send_mail ok leer.txt
           fi
 
       - name: Zeitplan aktiv halten
